@@ -45,14 +45,7 @@ function post(payload: CapturePayload, headers?: CapturedHeader[]): void {
 }
 
 function isTwitterTweetResponse(url: string): boolean {
-  let responseUrl: URL;
-  try {
-    responseUrl = new URL(url);
-  } catch {
-    return false;
-  }
-  return ["x.com", "twitter.com"].includes(responseUrl.hostname)
-    && /\/i\/api\/graphql\/[^/]+\/(?:TweetDetail|TweetResultByRestId)$/.test(responseUrl.pathname);
+  return /^https:\/\/(?:api\.x\.com|(?:x|twitter)\.com\/i\/api)\/graphql\/[^/?#]+\/(?:TweetDetail|TweetResultByRestId)(?:[?#]|$)/.test(url);
 }
 
 function captureTwitterResponse(value: unknown): void {

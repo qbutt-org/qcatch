@@ -18,6 +18,7 @@ use winreg::{
     enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE},
 };
 
+use super::NATIVE_HOST;
 use crate::{EXTENSION_ID, platform};
 
 #[link(name = "kernel32")]
@@ -25,8 +26,6 @@ unsafe extern "system" {
     // The windows crate maps both NULL and INVALID_HANDLE_VALUE to an error.
     fn GetStdHandle(nstdhandle: STD_HANDLE) -> HANDLE;
 }
-
-pub const NATIVE_HOST: &str = "org.qbutt.qcatch";
 
 pub fn application(name: &str) -> Option<PathBuf> {
     let key = format!(r"Software\Microsoft\Windows\CurrentVersion\App Paths\{name}.exe");
@@ -85,14 +84,7 @@ pub fn register() -> Result<()> {
     let home = platform::known_folder(&FOLDERID_LocalAppData)?.join("qcatch");
     fs::create_dir_all(&home)?;
     let manifest = home.join("native-messaging.json");
-    fs::write(
-        &manifest,
-        serde_json::to_vec_pretty(&json!({
-            "name": NATIVE_HOST, "description": "qcatch browser connection",
-            "path": native_executable, "type": "stdio",
-            "allowed_origins": [format!("chrome-extension://{}/", EXTENSION_ID.trim())],
-        }))?,
-    )?;
+    fs::write(&manifest, super::native_manifest(&native_executable)?)?;
     for registry in [
         r"Software\Microsoft\Edge\NativeMessagingHosts",
         r"Software\Google\Chrome\NativeMessagingHosts",

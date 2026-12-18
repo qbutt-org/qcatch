@@ -18,9 +18,11 @@ use windows::connect;
 const LIMIT: usize = 768 * 1024;
 
 pub fn relay(arguments: &[OsString]) -> Result<()> {
-    let expected = format!("chrome-extension://{}/", crate::EXTENSION_ID.trim());
+    let origins = crate::browser::native_origins();
     ensure!(
-        arguments.iter().any(|arg| arg == expected.as_str()),
+        origins
+            .iter()
+            .any(|origin| arguments.iter().any(|arg| arg == origin.as_str())),
         "Unknown browser extension"
     );
     let home = crate::platform::data_home()?;

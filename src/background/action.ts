@@ -1,9 +1,4 @@
-import { parseTwitterPostUrl } from "../shared/twitter-page.ts";
-import {
-  fetchTwitterMedia,
-  TwitterMediaError,
-  twitterMediaToDownloads,
-} from "../twitter/twitter.js";
+import { fetchTwitterMedia } from "../twitter/twitter.js";
 import type { MediaDownload, QueueItem } from "../shared/types.ts";
 import { oneClickService } from "../shared/one-click.ts";
 import { parseRutubeVideoUrl } from "../shared/rutube.ts";
@@ -276,7 +271,7 @@ async function downloadFromTab(tab: chrome.tabs.Tab): Promise<void> {
     const media =
       service === "vk"
         ? [await fetchVkDownload(tab)]
-        : await twitterMediaFromTab(tab);
+        : await fetchTwitterMedia(tab.url ?? "", (await readTabState(tab.id)).twitter);
     let startedCount = 0;
     let firstFailure: unknown;
 
@@ -331,28 +326,6 @@ async function downloadFromTab(tab: chrome.tabs.Tab): Promise<void> {
   }
 }
 
-async function twitterMediaFromTab(
-  tab: chrome.tabs.Tab,
-): Promise<MediaDownload[]> {
-  try {
-    return await fetchTwitterMedia(tab.url ?? "");
-  } catch (error) {
-    if (
-      !(error instanceof TwitterMediaError) ||
-      !["fetch-failed", "no-downloadable-media", "no-media"].includes(
-        error.code,
-      )
-    ) {
-      throw error;
-    }
-    if (tab.id === undefined) throw error;
-    const capture = (await readTabState(tab.id)).twitter;
-    if (!capture || capture.tweetId !== parseTwitterPostUrl(tab.url)?.id)
-      throw error;
-    return twitterMediaToDownloads(tab.url ?? "", capture.media);
-  }
-}
-
 async function downloadMedia(
   item: MediaDownload,
   tabId: number,
@@ -387,10 +360,7 @@ async function convertGif(url: string, tabId: number): Promise<string> {
     if (response?.ok && typeof response.url === "string") return response.url;
     throw new Error(response?.error ?? "The converter returned no file.");
   } catch {
-    throw new TwitterMediaError(
-      "gif-conversion-failed",
-      "Не удалось преобразовать зацикленное видео в GIF.",
-    );
+    throw new Error("Не удалось преобразовать зацикленное видео в GIF.");
   } finally {
     gifTasks.delete(requestId);
   }

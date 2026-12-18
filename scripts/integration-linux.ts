@@ -33,6 +33,7 @@ const installed = join(data, "app/qcatch");
 const desktop = join(home, "Chosen Desktop");
 const id = (await Bun.file("release/extension-id.txt").text()).trim();
 const origin = `chrome-extension://${id}`;
+const crxOrigin = `chrome-extension://${(await Bun.file("release/crx-id.txt").text()).trim()}`;
 const deadline = setTimeout(async () => {
   console.error(`Linux integration timed out; diagnostic directory: ${home}`);
   if (await Bun.file(installed).exists()) await run([installed, "--stop"]).catch(console.error);
@@ -127,7 +128,9 @@ try {
   await until(async () => fetch("http://127.0.0.1:47832/health", { headers: { "X-Qcatch": "1", Origin: origin } }).then((r) => r.ok).catch(() => false), Boolean, "installed helper");
   for (const browser of ["google-chrome", "google-chrome-for-testing", "chromium", "microsoft-edge"]) {
     const manifest = await Bun.file(join(environment.XDG_CONFIG_HOME, browser, "NativeMessagingHosts/org.qbutt.qcatch.json")).json();
-    check(manifest.path === installed && manifest.allowed_origins[0] === `${origin}/`, `Incorrect ${browser} registration`);
+    const allowed = manifest.allowed_origins;
+    check(manifest.path === installed && allowed.length === 2
+      && allowed.includes(`${origin}/`) && allowed.includes(`${crxOrigin}/`), `Incorrect ${browser} registration`);
   }
   const browserDirectory = join(home, "browser-fixture");
   await mkdir(browserDirectory);
@@ -144,8 +147,14 @@ try {
   const browserResult = await until(async () => Bun.file(launched).exists(), Boolean, "browser setup command");
   const selectedBrowser = browserResult ? (await Bun.file(launched).json()).browser : "none";
   check(selectedBrowser === "chromium", `Browser setup selected ${selectedBrowser} for a Chromium family default`);
-  const denied = await fetch("http://127.0.0.1:47832/health", { headers: { "X-Qcatch": "1", Origin: "https://example.invalid" } });
-  check(denied.status === 403, "Foreign HTTP origin was accepted");
+  for (const [source, expected] of [
+    [crxOrigin, 200],
+    ["chrome-extension://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", 403],
+    ["https://example.invalid", 403],
+  ] as const) {
+    const response = await fetch("http://127.0.0.1:47832/health", { headers: { "X-Qcatch": "1", Origin: source } });
+    check(response.status === expected, `Unexpected HTTP status for ${source}: ${response.status}`);
+  }
   await run([installed, "--stop"]);
   await run([installed, "--status"], 1);
 
@@ -157,24 +166,29 @@ try {
   // A normal helper startup clears the persistent stop request before native relays reconnect.
   const helper = Bun.spawn([installed, "--run"], { env: environment, stdout: "ignore", stderr: "pipe" });
   await until(startingHealth, (value) => value?.tools.status === "ready", "verified tools");
-  const relay = Bun.spawn([installed, `${origin}/`], { env: relayEnv, stdin: "pipe", stdout: "pipe", stderr: "pipe" });
   const body = Buffer.from(JSON.stringify({ requestId: "linux-fixture", command: "hello" }));
   const frame = Buffer.alloc(body.length + 4);
   frame.writeUInt32LE(body.length); body.copy(frame, 4);
-  relay.stdin.write(frame);
-  const reader = relay.stdout.getReader();
-  let echoed = Buffer.alloc(0);
-  while (echoed.length < frame.length) {
-    const next = await reader.read();
-    check(!next.done, "Native relay closed before its reply");
-    echoed = Buffer.concat([echoed, next.value]);
+  const relays = [origin, crxOrigin].map(source =>
+    Bun.spawn([installed, `${source}/`], { env: relayEnv, stdin: "pipe", stdout: "pipe", stderr: "pipe" }));
+  for (const relay of relays) {
+    relay.stdin.write(frame);
+    const reader = relay.stdout.getReader();
+    let echoed = Buffer.alloc(0);
+    while (echoed.length < frame.length) {
+      const next = await reader.read();
+      check(!next.done, "Native relay closed before its reply");
+      echoed = Buffer.concat([echoed, next.value]);
+    }
+    check(echoed.equals(frame), "Native message framing changed");
   }
-  check(echoed.equals(frame), "Native message framing changed");
   helper.kill("SIGKILL");
   check(await helper.exited !== 0, "The interrupted helper did not exit");
   await run([source, "--install"]);
-  const closed = await Promise.race([relay.exited, Bun.sleep(1500).then(() => -1)]);
-  check(closed === 0, "Native relay did not reconnect after installation");
+  for (const relay of relays) {
+    const closed = await Promise.race([relay.exited, Bun.sleep(1500).then(() => -1)]);
+    check(closed === 0, "Native relay did not reconnect after installation");
+  }
   await until(startingHealth, (value) => value?.tools.status === "ready", "reinstalled helper");
   await chmod(discovery, 0o644);
   await run([installed, `${origin}/`], 1, relayEnv);

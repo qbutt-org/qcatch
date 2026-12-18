@@ -18,8 +18,7 @@ use serde_json::{Value, json};
 use tiny_http::{Header, Method, Request, Response, Server, StatusCode};
 
 use crate::{
-    Config, EXTENSION_ID, PORT, app_update, cookies::BrowserCookie, download, platform, services,
-    tools::Tools,
+    Config, PORT, app_update, cookies::BrowserCookie, download, platform, services, tools::Tools,
 };
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -137,7 +136,7 @@ pub fn serve(
     let worker =
         thread::spawn(move || worker(receiver, shared, worker_tools, worker_home, worker_desktop));
     sender.send(Task::Prepare)?;
-    let mut origins = vec![format!("chrome-extension://{}", EXTENSION_ID.trim())];
+    let mut origins = Vec::from(crate::browser::extension_origins());
     origins.extend(
         config
             .additional_extension_ids

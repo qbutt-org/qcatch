@@ -8,9 +8,8 @@ use std::{
 use anyhow::{Context, Result, ensure};
 use serde_json::json;
 
+use super::NATIVE_HOST;
 use crate::{EXTENSION_ID, platform};
-
-pub const NATIVE_HOST: &str = "org.qbutt.qcatch";
 
 pub fn application(name: &str) -> Option<PathBuf> {
     let installed = platform::xdg_directory("XDG_DATA_HOME", ".local/share")
@@ -92,10 +91,7 @@ pub fn register() -> Result<()> {
 }
 
 pub fn register_executable(executable: &std::path::Path) -> Result<()> {
-    let bytes = serde_json::to_vec_pretty(&json!({
-        "name":NATIVE_HOST,"description":"qcatch browser connection","path":executable,
-        "type":"stdio","allowed_origins":[format!("chrome-extension://{}/", EXTENSION_ID.trim())]
-    }))?;
+    let bytes = super::native_manifest(executable)?;
     let paths = manifests()?;
     for path in &paths {
         let directory = path.parent().context("Missing native manifest directory")?;

@@ -11,70 +11,36 @@ import { twitterMediaFromTweet } from "../shared/twitter-media.ts";
 
 const SYNDICATION_URL = "https://cdn.syndication.twimg.com/tweet-result";
 
-export class TwitterMediaError extends Error {
-  constructor(code, message) {
-    super(message);
-    this.name = "TwitterMediaError";
-    this.code = code;
-  }
-}
-
-export function parseTweetUrl(value) {
-  const reference = parseTwitterPostUrl(value);
-  if (!reference) {
-    throw new TwitterMediaError(
-      "unsupported-url",
-      "Откройте конкретный пост Twitter/X и нажмите иконку ещё раз.",
-    );
-  }
-  return reference;
-}
-
-export async function fetchTwitterMedia(
-  rawUrl,
-  fetchImplementation = globalThis.fetch,
-) {
-  if (typeof fetchImplementation !== "function") {
-    throw new TypeError("A fetch implementation is required.");
-  }
-
-  const { id, index } = parseTweetUrl(rawUrl);
+async function fetchEmbeddedMedia(id) {
   const url = new URL(SYNDICATION_URL);
   url.searchParams.set("id", id);
   url.searchParams.set("token", syndicationToken(id));
 
-  let tweet;
   try {
-    const response = await fetchImplementation(url, { credentials: "omit" });
-    if (response.ok) {
-      tweet = await response.json();
-    }
+    const response = await fetch(url, { credentials: "omit" });
+    if (!response.ok) return [];
+    const tweet = await response.json();
+    return tweet.id_str === id ? twitterMediaFromTweet(tweet) : [];
   } catch {
-    throw new TwitterMediaError(
-      "fetch-failed",
-      "Не удалось получить данные поста от Twitter/X.",
-    );
+    throw new Error("Не удалось получить данные поста от Twitter/X.");
   }
-
-  const media = twitterMediaFromTweet(tweet);
-  if (media.length === 0) {
-    throw new TwitterMediaError(
-      "no-media",
-      "В посте нет доступных медиа или он недоступен без авторизации.",
-    );
-  }
-
-  return twitterMediaToDownloads(rawUrl, media);
 }
 
-export function twitterMediaToDownloads(rawUrl, media) {
-  const { id, index } = parseTweetUrl(rawUrl);
+export async function fetchTwitterMedia(rawUrl, capture) {
+  const reference = parseTwitterPostUrl(rawUrl);
+  if (!reference) {
+    throw new Error("Откройте конкретный пост Twitter/X и нажмите иконку ещё раз.");
+  }
+
+  const { id, index } = reference;
+  const media = capture?.tweetId === id ? capture.media : await fetchEmbeddedMedia(id);
+  if (media.length === 0) {
+    throw new Error("В посте нет доступных медиа или он недоступен без авторизации.");
+  }
+
   const selectedMedia = index === undefined ? media : [media[index]];
   if (selectedMedia.some((item) => item === undefined)) {
-    throw new TwitterMediaError(
-      "media-index",
-      "В ссылке указан номер медиа, которого нет в посте.",
-    );
+    throw new Error("В ссылке указан номер медиа, которого нет в посте.");
   }
 
   const downloads = selectedMedia
@@ -82,10 +48,7 @@ export function twitterMediaToDownloads(rawUrl, media) {
     .filter(Boolean);
 
   if (downloads.length === 0) {
-    throw new TwitterMediaError(
-      "no-downloadable-media",
-      "В посте не найден MP4-вариант видео.",
-    );
+    throw new Error("В посте не найден MP4-вариант видео.");
   }
 
   return downloads;

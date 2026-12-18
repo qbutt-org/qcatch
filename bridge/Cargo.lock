@@ -612,7 +612,7 @@ dependencies = [
 
 [[package]]
 name = "qcatch"
-version = "1.3.9"
+version = "1.3.10"
 dependencies = [
  "anyhow",
  "libc",

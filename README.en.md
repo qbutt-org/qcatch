@@ -56,15 +56,17 @@ For manual installation, download [qcatch-linux-x64.tar.gz](https://github.com/q
 
 ### Connect the extension
 
-The extension currently requires manual installation because there is no published store listing:
+You can load the extension from the qcatch installation folder or an extracted ZIP.
 
 1. Open `edge://extensions` in Microsoft Edge or `chrome://extensions` in Google Chrome or Chromium.
 2. Enable **Developer mode** and click **Load unpacked**.
-3. Select the extension folder shown in the instructions.
+3. Select the extension folder containing `manifest.json`.
+
+If your browser allows CRX installation, you can use the signed file from the [release](https://github.com/qbutt-org/qcatch/releases/latest). Connecting it to the app requires qcatch 1.3.10 or later. The CRX has its own ID and settings. Enable only one copy of the extension.
 
 Once connected, pin the qcatch icon to the browser toolbar. If the source page was already open before installation, refresh it.
 
-On Windows, the installed version updates in the background when current actions finish and the extension popup is closed. The extension reloads automatically when loaded from the installed folder. The portable version is updated manually.
+On Windows, qcatch updates in the background when current actions finish and the extension popup is closed. The extension reloads automatically when loaded from the installed folder. Update the portable version, standalone ZIP and CRX manually.
 
 ## Download video
 

@@ -17,8 +17,9 @@ qcatch is the public, independently installable Windows and Linux x64 browser me
   or expired sessions may use one muted, inactive owned tab, closed after success, failure or
   cancellation. VK search reads the exact query's rendered result cards in one bounded, muted,
   inactive owned tab and closes it after success, failure or cancellation; never extract the site's
-  hidden authorization state. The extension ID is pinned by the public manifest key and
-  `release/extension-id.txt`. `org.qbutt.qcatch` is the only native host; never add a second embedded
+  hidden authorization state. The installed folder and extension ZIP use the manifest key pinned
+  by `release/extension-id.txt`. The signed CRX uses `release/crx-id.txt`. Both connect to the
+  same native host, `org.qbutt.qcatch`. Never add a second embedded
   qbutt extension. `--version-json` and `--connect-browser edge|chrome` are protocol version 1;
   connection opens the installed setup page in the selected browser and returns the browser,
   extension directory/ID and native host.
@@ -39,7 +40,9 @@ qcatch is the public, independently installable Windows and Linux x64 browser me
 
 ## Verification and delivery
 
-`bun install --frozen-lockfile`, `bun run check` and `bun run bridge:build` are the local source gates. `bun run package` builds the extension ZIP. `scripts/release.ts` and `scripts/release-linux.ts` own platform release bundles and provenance; Windows uses Inno Setup 6.7.3, while Linux requires the verified `QCATCH_LINUX_TOOLS` directory and its source inventory. Product release assets are `qcatch-setup.exe`, optional `qcatch-portable.zip`, `qcatch-linux-x64.zip` and `qcatch-linux-x64.tar.gz`. Exact runtime dependency sources are published separately under `<product-tag>-sources` and linked from the release; product source comes from its Git tag. Keep manifests and checksums local. Release tags and product manifests must agree.
+`bun install --frozen-lockfile`, `bun run check` and `bun run bridge:build` are the local source gates. `bun run package` builds the extension ZIP. `scripts/release.ts` and `scripts/release-linux.ts` own platform bundles and provenance. Windows uses Inno Setup 6.7.3. To sign the CRX, set `QCATCH_CHROME` to Chrome for Testing and `QCATCH_CRX_KEY` to the private key file outside the repository. Linux requires the verified `QCATCH_LINUX_TOOLS` directory and its source inventory.
+
+Publish the product files listed in both manifests' `userReleaseAssets`. Publish runtime dependency sources separately under `<product-tag>-sources` and link them from the release. Product source comes from its Git tag. Keep manifests and checksums local. Release tags and product manifests must agree.
 
 Do not write unit tests. Use legal generated media and actual integration/browser/native tests: ordinary HLS, split DASH, popup reopening, cancel/restart, correct tracks and output decoding; check YouTube MP4/MP3 and time ranges when changing that path. Test standalone install/reinstall, startup, qplay playback and qbutt connection/handoff in an isolated profile. Claim site support only after its actual browser/download flow passes; a build, mock or available extractor is not proof. Do not write work reports unless requested.
 

@@ -1,6 +1,6 @@
 import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import { createHash } from "node:crypto";
 import { dirname, resolve } from "node:path";
+import { extensionId } from "./extension.ts";
 import { generateIcons } from "./icons.ts";
 import { copyExtensionLicenses } from "./licenses.ts";
 
@@ -38,9 +38,8 @@ if (!result.success) {
 
 const manifest = JSON.parse(await readFile(resolve(root, "src/manifest.json"), "utf8")) as { version: string; key: string };
 manifest.version = JSON.parse(await readFile(resolve(root, "package.json"), "utf8")).version as string;
-const extensionId = [...createHash("sha256").update(Buffer.from(manifest.key, "base64")).digest().subarray(0, 16)]
-  .map((value) => String.fromCharCode(97 + (value >> 4), 97 + (value & 15))).join("");
-if (extensionId !== (await readFile(resolve(root, "release/extension-id.txt"), "utf8")).trim()) {
+const id = extensionId(Buffer.from(manifest.key, "base64"));
+if (id !== (await readFile(resolve(root, "release/extension-id.txt"), "utf8")).trim()) {
   throw new Error("Extension manifest key and native host ID differ");
 }
 await writeFile(resolve(dist, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
