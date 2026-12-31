@@ -22,7 +22,7 @@ async function fetchEmbeddedMedia(id) {
     const tweet = await response.json();
     return tweet.id_str === id ? twitterMediaFromTweet(tweet) : [];
   } catch {
-    throw new Error("Не удалось получить данные поста от Twitter/X.");
+    throw new Error("Не удалось получить данные поста. Обновите страницу X и повторите загрузку.");
   }
 }
 
@@ -35,7 +35,7 @@ export async function fetchTwitterMedia(rawUrl, capture) {
   const { id, index } = reference;
   const media = capture?.tweetId === id ? capture.media : await fetchEmbeddedMedia(id);
   if (media.length === 0) {
-    throw new Error("В посте нет доступных медиа или он недоступен без авторизации.");
+    throw new Error("Не нашли медиа. Обновите пост в X и повторите загрузку.");
   }
 
   const selectedMedia = index === undefined ? media : [media[index]];
@@ -69,7 +69,7 @@ function toDownload(media, tweetId, includeIndex, mediaIndex) {
     const extension = fileExtension(url, "jpg");
 
     return {
-      type: "photo",
+      kind: "file",
       url: url.toString(),
       filename: `twitter_${tweetId}${suffix}.${extension}`,
     };
@@ -98,8 +98,7 @@ function toDownload(media, tweetId, includeIndex, mediaIndex) {
   const isGif = media.type === "animated_gif";
 
   return {
-    type: isGif ? "gif" : "video",
-    ...(isGif ? { convertToGif: true } : {}),
+    kind: isGif ? "convert-gif" : "file",
     url: url.toString(),
     filename: `twitter_${tweetId}${suffix}.${isGif ? "gif" : "mp4"}`,
   };

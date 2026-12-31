@@ -7,6 +7,13 @@ const english = {
   "Эфир открыт в qplay": "Live stream opened in qplay",
   "Скачать трек": "Download track",
   "Скачать медиа": "Download media",
+  "Не нашли медиа. Обновите пост в X и повторите загрузку.":
+    "No media found. Reload the post on X and try again.",
+  "Не удалось получить данные поста. Обновите страницу X и повторите загрузку.":
+    "Could not load the post. Reload the page on X and try again.",
+  "В ссылке указан номер медиа, которого нет в посте.":
+    "The linked media item is missing from this post.",
+  "В посте не найден MP4-вариант видео.": "This post has no MP4 video.",
   "Откройте страницу источника и повторите.": "Open the source page and retry.",
   "Откройте отдельный пост, клип или трек и повторите.":
     "Open one supported post, clip or track and retry.",

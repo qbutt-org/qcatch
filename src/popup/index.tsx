@@ -31,6 +31,7 @@ import {
   trackLabel,
   YummySourcePicker,
 } from "./selection.tsx";
+import { isAndroid } from "../shared/native.ts";
 import { ProductActions } from "./products.tsx";
 import { itemCount } from "../shared/localization.ts";
 import {
@@ -671,7 +672,7 @@ function UniversalApp() {
               {enqueueLabel}
             </button>
           </div>
-          {!yummy && tabId !== undefined && state && (
+          {!isAndroid && !yummy && tabId !== undefined && state && (
             <ProductActions
               tabId={tabId}
               pageUrl={state.page.url}
@@ -699,27 +700,24 @@ function UniversalApp() {
 
 function App() {
   const { t } = useLanguage();
-  const [tab, setTab] = useState<{ id: number; url: string } | null>();
+  const [tab, setTab] = useState<chrome.tabs.Tab | null>();
+  const initialTab = useRef<chrome.tabs.Tab>();
 
   useEffect(() => {
     let mounted = true;
     void chrome.tabs
       .query({ active: true, currentWindow: true })
       .then(([active]) => {
-        if (mounted)
-          setTab(
-            active?.id === undefined
-              ? null
-              : { id: active.id, url: active.url ?? "" },
-          );
+        if (!mounted) return;
+        initialTab.current = active;
+        setTab(active ?? null);
       })
       .catch(() => {
         if (mounted) setTab(null);
       });
-    const updated = (id: number, change: chrome.tabs.OnUpdatedInfo) => {
-      const url = change.url;
-      if (url)
-        setTab((current) => (current?.id === id ? { id, url } : current));
+    const updated = (id: number, change: chrome.tabs.OnUpdatedInfo, next: chrome.tabs.Tab) => {
+      if (change.url || change.title)
+        setTab((current) => current?.id === id ? next : current);
     };
     chrome.tabs.onUpdated.addListener(updated);
     return () => {
@@ -740,15 +738,17 @@ function App() {
     );
   const url = youtubeVideoUrl(tab?.url);
   const platform = platformReference(tab?.url);
-  if (platform && tab)
+  if (platform && tab?.id !== undefined)
     return (
       <PlatformPanel
         key={`${tab.id}:${platform.url}`}
         tabId={tab.id}
         reference={platform}
+        title={tab.title ?? ""}
+        autoStart={platform.kind === "direct" && tab === initialTab.current}
       />
     );
-  return url && tab ? (
+  return url && tab?.url && tab.id !== undefined ? (
     <YoutubePanel
       key={`${tab.id}:${url}`}
       tabId={tab.id}

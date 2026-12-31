@@ -30,7 +30,3 @@ export function parseTwitterPostUrl(value: string | undefined): TwitterPostRefer
     return undefined;
   }
 }
-
-export function isTwitterPostUrl(value: string | undefined): boolean {
-  return parseTwitterPostUrl(value) !== undefined;
-}

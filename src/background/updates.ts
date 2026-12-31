@@ -1,5 +1,5 @@
 import { connectionBusy } from "../connection/background.ts";
-import type { NativeHealth } from "../shared/native.ts";
+import { isAndroid, type NativeHealth } from "../shared/native.ts";
 import { browserLanguage, translate } from "../shared/localization.ts";
 import { actionsBusy } from "./action.ts";
 import { bridgeRequest, nativeBusy } from "./native.ts";
@@ -79,13 +79,15 @@ function poll(): void {
   pending = check().catch(() => undefined).finally(() => { pending = undefined; });
 }
 
-chrome.alarms.onAlarm.addListener(alarm => { if (alarm.name === ALARM) poll(); });
-chrome.runtime.onStartup.addListener(poll);
-chrome.runtime.onInstalled.addListener(poll);
-chrome.notifications.onClicked.addListener(id => {
-  if (id !== NOTICE) return;
-  void bridgeRequest("/extension/setup", { browser: /Edg\//.test(navigator.userAgent) ? "edge" : "chrome" })
-    .catch(() => undefined);
-});
-void chrome.alarms.create(ALARM, { periodInMinutes: 1 });
-poll();
+if (!isAndroid) {
+  chrome.alarms.onAlarm.addListener(alarm => { if (alarm.name === ALARM) poll(); });
+  chrome.runtime.onStartup.addListener(poll);
+  chrome.runtime.onInstalled.addListener(poll);
+  chrome.notifications.onClicked.addListener(id => {
+    if (id !== NOTICE) return;
+    void bridgeRequest("/extension/setup", { browser: /Edg\//.test(navigator.userAgent) ? "edge" : "chrome" })
+      .catch(() => undefined);
+  });
+  void chrome.alarms.create(ALARM, { periodInMinutes: 1 });
+  poll();
+}

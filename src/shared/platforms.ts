@@ -1,4 +1,9 @@
+import { parseTwitterPostUrl } from "./twitter-page.ts";
+import { parseVkVideoUrl } from "./vk.ts";
+
 export type Platform =
+  | "twitter"
+  | "vk"
   | "tiktok"
   | "reddit"
   | "twitch"
@@ -12,10 +17,12 @@ export type PlatformReference = {
   service: Platform;
   url: string;
   id: string;
-  kind: "post" | "clip" | "live" | "track";
+  kind: "direct" | "post" | "clip" | "live" | "track";
 };
 
 export const PLATFORM_NAMES: Record<Platform, string> = {
+  twitter: "X",
+  vk: "VK",
   tiktok: "TikTok",
   reddit: "Reddit",
   twitch: "Twitch",
@@ -48,6 +55,11 @@ export function platformReference(
   let service: Platform;
   let kind: PlatformReference["kind"] = "post";
   let id: string | undefined;
+
+  const post = parseTwitterPostUrl(value);
+  if (post) return { service: "twitter", kind: "direct", id: post.id, url: url.href };
+  const video = parseVkVideoUrl(value);
+  if (video) return { service: "vk", kind: "direct", id: video.id, url: url.href };
 
   if (host === "tiktok.com") {
     service = "tiktok";

@@ -8,7 +8,10 @@ import {
   type NativeHealth,
   type NativeJob,
 } from "../shared/native.ts";
-import type { DownloadInput, DownloadJob } from "../shared/types.ts";
+import { twitterDownloads } from "./twitter.ts";
+import { fetchVkDownload } from "./vk.ts";
+import { convertGif } from "./gif.ts";
+import type { DownloadInput, DownloadJob, MediaDownload } from "../shared/types.ts";
 import { bridgeRequest } from "./native.ts";
 import { enqueueDownloads } from "./engine.ts";
 import { platformAssets, type PlatformAsset } from "./platform-assets.ts";
@@ -44,6 +47,8 @@ async function sourceCookies(reference: PlatformReference) {
     instagram: [],
     pinterest: [],
     vkmusic: [],
+    twitter: [],
+    vk: [],
   }[reference.service];
   const cookies = (
     await Promise.all(
@@ -106,6 +111,12 @@ async function preparePlatform(tab: chrome.tabs.Tab): Promise<PlatformResult> {
   let reference = platformReference(tab.url);
   if (!reference)
     throw new Error("Open one supported post, clip or track and retry.");
+  if (reference.kind === "direct") {
+    const media = reference.service === "vk"
+      ? [await fetchVkDownload(tab)]
+      : await twitterDownloads(tab.id, reference);
+    return downloadBrowserAssets(tab.id, reference, media);
+  }
   reference = await exactTrackPage(tab, reference);
   const browserAssets =
     ["instagram", "pinterest", "vkmusic"].includes(reference.service) ||
@@ -142,28 +153,25 @@ async function preparePlatform(tab: chrome.tabs.Tab): Promise<PlatformResult> {
 async function downloadBrowserAssets(
   tabId: number,
   reference: PlatformReference,
-  assets: PlatformAsset[],
+  assets: (PlatformAsset | MediaDownload)[],
 ): Promise<PlatformResult> {
   const jobs: DownloadJob[] = [];
   let direct = 0;
   let failure: unknown;
   for (const asset of assets) {
-    if (asset.kind === "photo" || asset.kind === "gif") {
+    if (!("container" in asset) || asset.kind === "photo" || asset.kind === "gif") {
       try {
+        const url = asset.kind === "convert-gif"
+          ? await convertGif(asset.url, tabId)
+          : asset.url;
+        const accept = asset.kind === "gif" ? "image/gif,image/*;q=0.9,*/*;q=0.1"
+          : asset.kind === "photo" ? "image/*,*/*;q=0.1" : undefined;
         await chrome.downloads.download({
-          url: asset.url,
+          url,
           filename: asset.filename,
           conflictAction: "uniquify",
           saveAs: false,
-          headers: [
-            {
-              name: "Accept",
-              value:
-                asset.kind === "gif"
-                  ? "image/gif,image/*;q=0.9,*/*;q=0.1"
-                  : "image/*,*/*;q=0.1",
-            },
-          ],
+          ...(accept && { headers: [{ name: "Accept", value: accept }] }),
         });
         direct += 1;
       } catch (error) {

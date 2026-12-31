@@ -1,3 +1,4 @@
+export const isAndroid = /\bAndroid\b/i.test(navigator.userAgent);
 export const NATIVE_BRIDGE_URL = "http://127.0.0.1:47832";
 export const NATIVE_BRIDGE_PROTOCOL = 1;
 

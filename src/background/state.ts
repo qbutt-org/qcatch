@@ -8,7 +8,7 @@ import {
   resourceKey,
 } from "../shared/media.ts";
 import { emptyTabState } from "../shared/types.ts";
-import { oneClickService } from "../shared/one-click.ts";
+import { oneClickReference } from "../shared/one-click.ts";
 import type { TwitterCapture } from "../shared/twitter-media.ts";
 import { validateTikTokPhotos } from "../shared/tiktok-photos.ts";
 import type { CapturePayload, CapturedResource, PageContext, TabState } from "../shared/types.ts";
@@ -78,7 +78,7 @@ async function writeTabState(
   notifyExtension = false,
 ): Promise<void> {
   await chrome.storage.session.set({ [stateKey(state.tabId)]: state });
-  if (!oneClickService(state.page.url)) {
+  if (!oneClickReference(state.page.url)) {
     const count = state.resources.filter((resource) => ["audio", "dash", "hls", "video"].includes(resource.kind)).length;
     await chrome.action.setBadgeBackgroundColor({ color: "#3b82f6", tabId: state.tabId });
     await chrome.action.setBadgeText({ tabId: state.tabId, text: count > 0 ? String(Math.min(count, 99)) : "" });

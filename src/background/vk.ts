@@ -112,7 +112,7 @@ export async function fetchVkDownload(tab: chrome.tabs.Tab): Promise<MediaDownlo
   if ("error" in result) throw new Error(result.error);
   return {
     filename: buildFilename(result.title || `vk_${reference.id}`, "mp4"),
-    type: "video",
+    kind: "file",
     url: publicUrl(result.url),
   };
 }

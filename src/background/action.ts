@@ -1,102 +1,55 @@
-import { fetchTwitterMedia } from "../twitter/twitter.js";
-import type { MediaDownload, QueueItem } from "../shared/types.ts";
-import { oneClickService } from "../shared/one-click.ts";
+import { selectedLanguage, setBadge } from "./badge.ts";
+import type { QueueItem } from "../shared/types.ts";
+import { oneClickReference, type OneClickReference } from "../shared/one-click.ts";
 import { parseRutubeVideoUrl } from "../shared/rutube.ts";
 import { prepareRutubeJob } from "./rutube.ts";
-import { fetchVkDownload } from "./vk.ts";
-import { enqueueDownloads, ensureOffscreenDocument } from "./engine.ts";
+import { enqueueDownloads } from "./engine.ts";
 import { readQueue } from "./queue.ts";
-import { readTabState } from "./state.ts";
-import { platformReference } from "../shared/platforms.ts";
 import { runPlatform } from "./platforms.ts";
 import {
-  browserLanguage,
   errorTranslation,
   translate,
-  type Language,
   type Message,
 } from "../shared/localization.ts";
 
 const activeTabs = new Set<number>();
-const gifTasks = new Map<string, number>();
 
 export function actionsBusy(): boolean {
-  return activeTabs.size > 0 || gifTasks.size > 0;
-}
-const DOWNLOAD_TITLES = {
-  rutube: "Скачать текущее видео Rutube",
-  twitter: "Скачать медиа текущего поста",
-  vk: "Скачать текущее видео VK",
-} as const;
-
-async function selectedLanguage(): Promise<Language> {
-  const { language } = await chrome.storage.local.get("language");
-  return language === "ru" || language === "en"
-    ? language
-    : browserLanguage(navigator.languages);
+  return activeTabs.size > 0;
 }
 
 chrome.action.onClicked.addListener((tab) => {
-  if (oneClickService(tab.url)) {
-    void downloadFromTab(tab);
-  } else {
-    void openUniversalPopup(tab);
-  }
+  const reference = oneClickReference(tab.url);
+  if (reference) void downloadFromTab(tab, reference);
+  else void openUniversalPopup(tab);
 });
 
-chrome.runtime.onMessage.addListener((message: unknown, sender) => {
-  const update = message as {
-    progress?: number;
-    requestId?: string;
-    target?: string;
-    type?: string;
-  };
-  if (sender.id !== chrome.runtime.id || update.target !== "background") return;
-  if (update.type !== "gif-progress" || !update.requestId) return;
-  const tabId = gifTasks.get(update.requestId);
-  const progress = Number(update.progress);
-  if (!tabId || !Number.isFinite(progress)) return;
-
-  const percentage = Math.round(Math.min(1, Math.max(0, progress)) * 100);
-  void selectedLanguage().then((language) =>
-    setBadge(
-      tabId,
-      String(percentage),
-      "#7b2cbf",
-      translate(language, "Конвертируем GIF: {percentage}%", { percentage }),
-    ),
-  );
-});
+function actionTitle(reference: OneClickReference): Message {
+  if (reference.service === "rutube") return "Скачать текущее видео Rutube";
+  if (reference.service === "vk") return "Скачать текущее видео VK";
+  if (reference.kind === "live") return "Открыть эфир в qplay";
+  if (reference.kind === "track") return "Скачать трек";
+  return "Скачать медиа текущего поста";
+}
 
 async function updateActionPresentation(tab: chrome.tabs.Tab): Promise<void> {
   if (tab.id === undefined) return;
-  const service = oneClickService(tab.url);
+  const reference = oneClickReference(tab.url);
   const language = await selectedLanguage();
   await Promise.all([
     chrome.action.setPopup({
-      popup: service ? "" : "popup/index.html",
+      popup: reference ? "" : "popup/index.html",
       tabId: tab.id,
     }),
     chrome.action.setTitle({
       tabId: tab.id,
-      title: service
-        ? translate(
-            language,
-            service in DOWNLOAD_TITLES
-              ? DOWNLOAD_TITLES[service as keyof typeof DOWNLOAD_TITLES]
-              : platformReference(tab.url)?.kind === "live"
-                ? "Открыть эфир в qplay"
-                : platformReference(tab.url)?.kind === "track"
-                  ? "Скачать трек"
-                  : "Скачать медиа текущего поста",
-          )
-        : "qcatch",
+      title: reference ? translate(language, actionTitle(reference)) : "qcatch",
     }),
-    ...(service
+    ...(reference
       ? [chrome.action.setBadgeText({ tabId: tab.id, text: "" })]
       : []),
   ]);
-  if (service === "rutube") {
+  if (reference?.service === "rutube") {
     const item = await activeRutubeDownload(tab);
     if (item) await showRutubeDownloadProgress(item);
   }
@@ -224,92 +177,45 @@ async function openUniversalPopup(tab: chrome.tabs.Tab): Promise<void> {
   }
 }
 
-async function downloadFromTab(tab: chrome.tabs.Tab): Promise<void> {
+async function downloadFromTab(tab: chrome.tabs.Tab, reference: OneClickReference): Promise<void> {
   if (tab.id === undefined || activeTabs.has(tab.id)) return;
+  const showPopup = reference.service !== "rutube" && reference.kind !== "direct";
   const language = await selectedLanguage();
   activeTabs.add(tab.id);
 
   try {
-    const service = oneClickService(tab.url);
-    const current =
-      service === "rutube" ? await activeRutubeDownload(tab) : undefined;
+    const current = reference.service === "rutube" ? await activeRutubeDownload(tab) : undefined;
     if (current) {
       await showRutubeDownloadProgress(current);
       return;
     }
     await setBadge(tab.id, "…", "#1677ff", translate(language, "Ищем медиа…"));
-    if (service === "rutube") {
+    if (reference.service === "rutube") {
       const job = await prepareRutubeJob(tab);
       await showRutubeDownloadProgress({ job, progress: 0, status: "queued" });
       await enqueueDownloads([job]);
       return;
     }
-    if (platformReference(tab.url)) {
-      const result = await runPlatform(tab);
-      if (result.failure)
-        await notify(
-          translate(language, "Часть медиа не скачалась"),
-          `${translate(language, "Запущено {count} из {total}.", { count: result.downloads ?? 0, total: result.total ?? 0 })} ${errorTranslation(language, result.failure).message}`,
-        );
-      await setBadge(
-        tab.id,
-        result.opened ? "▶" : result.job ? "…" : String(result.downloads ?? 0),
-        "#16833b",
-        translate(
-          language,
-          result.opened
-            ? "Эфир открыт в qplay"
-            : result.job
-              ? "В очереди"
-              : "Запущено загрузок: {count}",
-          { count: result.downloads ?? 0 },
-        ),
-      );
-      await openUniversalPopup(tab);
-      return;
-    }
-    const media =
-      service === "vk"
-        ? [await fetchVkDownload(tab)]
-        : await fetchTwitterMedia(tab.url ?? "", (await readTabState(tab.id)).twitter);
-    let startedCount = 0;
-    let firstFailure: unknown;
-
-    for (const item of media) {
-      try {
-        await downloadMedia(item, tab.id);
-        startedCount += 1;
-      } catch (error) {
-        firstFailure ??= error;
-      }
-    }
-
-    if (startedCount === 0) {
-      if (firstFailure instanceof Error) throw firstFailure;
-      throw new Error("Браузер не смог начать загрузку.");
-    }
-
-    await setBadge(
-      tab.id,
-      String(startedCount),
-      "#16833b",
-      translate(language, "Запущено загрузок: {count}", {
-        count: startedCount,
-      }),
-    );
-    if (startedCount < media.length) {
-      const detail =
-        firstFailure instanceof Error
-          ? ` ${errorTranslation(language, firstFailure.message).message}`
-          : "";
+    const result = await runPlatform(tab);
+    if (result.failure)
       await notify(
         translate(language, "Часть медиа не скачалась"),
-        translate(language, "Запущено {count} из {total}.", {
-          count: startedCount,
-          total: media.length,
-        }) + detail,
+        `${translate(language, "Запущено {count} из {total}.", { count: result.downloads ?? 0, total: result.total ?? 0 })} ${errorTranslation(language, result.failure).message}`,
       );
-    }
+    await setBadge(
+      tab.id,
+      result.opened ? "▶" : result.job ? "…" : String(result.downloads ?? 0),
+      "#16833b",
+      translate(
+        language,
+        result.opened
+          ? "Эфир открыт в qplay"
+          : result.job
+            ? "В очереди"
+            : "Запущено загрузок: {count}",
+        { count: result.downloads ?? 0 },
+      ),
+    );
   } catch (error) {
     const detail =
       error instanceof Error
@@ -320,63 +226,10 @@ async function downloadFromTab(tab: chrome.tabs.Tab): Promise<void> {
       setBadge(tab.id, "!", "#c62828", message),
       notify("qcatch", message),
     ]);
-    if (platformReference(tab.url)) await openUniversalPopup(tab);
   } finally {
     activeTabs.delete(tab.id);
   }
-}
-
-async function downloadMedia(
-  item: MediaDownload,
-  tabId: number,
-): Promise<number> {
-  const url = item.convertToGif ? await convertGif(item.url, tabId) : item.url;
-  return chrome.downloads.download({
-    conflictAction: "uniquify",
-    filename: item.filename,
-    saveAs: false,
-    url,
-  });
-}
-
-async function convertGif(url: string, tabId: number): Promise<string> {
-  await setBadge(
-    tabId,
-    "GIF",
-    "#7b2cbf",
-    translate(await selectedLanguage(), "Подготавливаем GIF…"),
-  );
-  const requestId = crypto.randomUUID();
-  gifTasks.set(requestId, tabId);
-
-  try {
-    await ensureOffscreenDocument();
-    const response = (await chrome.runtime.sendMessage({
-      requestId,
-      target: "offscreen",
-      type: "convert-gif",
-      url,
-    })) as { error?: string; ok?: boolean; url?: string } | undefined;
-    if (response?.ok && typeof response.url === "string") return response.url;
-    throw new Error(response?.error ?? "The converter returned no file.");
-  } catch {
-    throw new Error("Не удалось преобразовать зацикленное видео в GIF.");
-  } finally {
-    gifTasks.delete(requestId);
-  }
-}
-
-async function setBadge(
-  tabId: number,
-  text: string,
-  color: string,
-  title: string,
-): Promise<void> {
-  await Promise.all([
-    chrome.action.setBadgeText({ tabId, text }),
-    chrome.action.setBadgeBackgroundColor({ tabId, color }),
-    chrome.action.setTitle({ tabId, title }),
-  ]);
+  if (showPopup) await openUniversalPopup(tab);
 }
 
 async function notify(title: string, message: string): Promise<void> {

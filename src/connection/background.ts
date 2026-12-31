@@ -1,3 +1,4 @@
+import { isAndroid } from "../shared/native.ts";
 import { MAX_FETCH_BODY_BYTES, MAX_MESSAGE_BYTES, NATIVE_HOST, publicUrl, type BrowserCommand, type BrowserId, type BrowserResponse } from "../shared/connection.ts";
 import { bestHlsVariant, hlsIsEncrypted, parseHlsMaster } from "./hls.ts";
 import { CAPTURE_FRAME_NAME, classifyMedia, type Capture } from "./media.ts";
@@ -753,8 +754,10 @@ async function dispatch(value: unknown, connection: chrome.runtime.Port): Promis
     if (port === connection) connection.postMessage(response);
 }
 
-chrome.runtime.onStartup.addListener(connect);
-chrome.runtime.onInstalled.addListener(connect);
-chrome.alarms.onAlarm.addListener((alarm) => { if (alarm.name === "qbutt:connect") connect(); });
-void chrome.alarms.create("qbutt:connect", { periodInMinutes: 0.5 });
-connect();
+if (!isAndroid) {
+    chrome.runtime.onStartup.addListener(connect);
+    chrome.runtime.onInstalled.addListener(connect);
+    chrome.alarms.onAlarm.addListener((alarm) => { if (alarm.name === "qbutt:connect") connect(); });
+    void chrome.alarms.create("qbutt:connect", { periodInMinutes: 0.5 });
+    connect();
+}

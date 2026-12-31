@@ -115,9 +115,8 @@ export type Container = "mkv" | "mp4";
 
 export type MediaDownload = {
   filename: string;
-  type: "gif" | "photo" | "video";
+  kind: "file" | "convert-gif";
   url: string;
-  convertToGif?: boolean;
 };
 
 export type DownloadInput = {

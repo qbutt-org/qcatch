@@ -1,5 +1,5 @@
 import { useEffect, useState } from "preact/hooks";
-import { NATIVE_BRIDGE_PROTOCOL, type NativeHealth, type NativeJob } from "../shared/native.ts";
+import { isAndroid, NATIVE_BRIDGE_PROTOCOL, type NativeHealth, type NativeJob } from "../shared/native.ts";
 import { PLATFORM_NAMES, type PlatformReference } from "../shared/platforms.ts";
 import type { QueueSnapshot } from "../shared/types.ts";
 import { errorTranslation, type Message } from "../shared/localization.ts";
@@ -31,14 +31,18 @@ type LiveSetup =
 export function PlatformPanel({
   tabId,
   reference,
+  title,
+  autoStart,
 }: {
   tabId: number;
   reference: PlatformReference;
+  title: string;
+  autoStart: boolean;
 }) {
   const { t, language } = useLanguage();
   const [jobs, setJobs] = useState<NativeJob[]>([]);
   const [queue, setQueue] = useState<QueueSnapshot>({ items: [], revision: 0 });
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(autoStart);
   const [error, setError] = useState<string>();
   const [liveSetup, setLiveSetup] = useState<LiveSetup>({ status: "checking" });
 
@@ -73,6 +77,7 @@ export function PlatformPanel({
   }, [reference.kind]);
 
   useEffect(() => {
+    if (reference.kind === "direct") return;
     let mounted = true;
     const refresh = async () => {
       try {
@@ -80,6 +85,7 @@ export function PlatformPanel({
           type: "queue:get",
         })) as QueueSnapshot;
         if (mounted && next) setQueue(next);
+        if (isAndroid) return;
         const native = await request<{ jobs: NativeJob[] }>({
           type: "platform:jobs",
         }).catch(() => undefined);
@@ -97,7 +103,7 @@ export function PlatformPanel({
       mounted = false;
       clearInterval(interval);
     };
-  }, [reference.url]);
+  }, [reference.kind, reference.url]);
 
   const run = async () => {
     setBusy(true);
@@ -108,6 +114,10 @@ export function PlatformPanel({
         tabId,
         url: reference.url,
       });
+      if (reference.kind === "direct" && !result.failure) {
+        window.close();
+        return;
+      }
       const job = result.job;
       if (result.failure)
         setError(
@@ -124,6 +134,12 @@ export function PlatformPanel({
       setBusy(false);
     }
   };
+
+  // Some browsers open the default popup even with a per-tab click handler.
+  useEffect(() => {
+    if (autoStart) void run();
+  }, []);
+
   const operation = async (
     type: "platform:cancel" | "platform:reveal",
     jobId: string,
@@ -135,8 +151,11 @@ export function PlatformPanel({
     }
   };
 
+  if (busy && autoStart) return null;
+
   let actionLabel: Message;
   if (busy) actionLabel = "Подготавливаем…";
+  else if (reference.service === "vk") actionLabel = "Скачать видео";
   else if (reference.kind === "live") {
     switch (liveSetup.status) {
       case "qcatch":
@@ -166,7 +185,7 @@ export function PlatformPanel({
     <main class="shell">
       <Header />
       <section class="page-heading">
-        <h1>{PLATFORM_NAMES[reference.service]}</h1>
+        <h1>{reference.kind === "direct" && title ? title : PLATFORM_NAMES[reference.service]}</h1>
       </section>
       <div class="download-actions">
         <button
