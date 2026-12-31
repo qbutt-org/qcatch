@@ -151,7 +151,7 @@ export function PlatformPanel({
     }
   };
 
-  if (busy && autoStart) return null;
+  if (busy && reference.kind === "direct") return null;
 
   let actionLabel: Message;
   if (busy) actionLabel = "Подготавливаем…";
